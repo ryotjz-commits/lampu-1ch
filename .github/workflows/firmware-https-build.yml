@@ -25,7 +25,7 @@ jobs:
       - name: Compile N2 HOME HTTPS firmware
         run: |
           arduino-cli compile \
-            --fqbn esp32:esp32:esp32 \
+            --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \
             --warnings all \
             --output-dir "$GITHUB_WORKSPACE/build" \
             N2_HOME_V4_5
