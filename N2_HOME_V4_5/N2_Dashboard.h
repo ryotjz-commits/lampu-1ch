@@ -4869,41 +4869,10 @@ document.addEventListener("DOMContentLoaded", () => {
 }
 </style>
 <script>
-// Independent local-AP diagnostic: keeps connection feedback alive even if
-// another dashboard module throws during initialization.
-(() => {
-  const status = document.getElementById("connectionStatus");
-  const pill = status && status.closest(".demo-pill");
-  if (!status) return;
-  let busy = false;
-  const check = async () => {
-    if (busy || document.visibilityState === "hidden") return;
-    busy = true;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3500);
-    try {
-      const response = await fetch("/api/state", {
-        method: "GET", cache: "no-store", signal: controller.signal,
-        headers: { "Accept": "application/json" }
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json();
-      if (!Array.isArray(data.channels) || data.channels.length !== 4) throw new Error("JSON status ESP32 tidak sesuai");
-      status.textContent = "ESP32 LOKAL ONLINE";
-      status.title = `AP: ${data.apIP || "192.168.4.1"} · WiFi router: ${data.wifi ? "terhubung" : "belum terhubung"} · Blynk: ${data.blynk ? "online" : "offline"}`;
-      if (pill) { pill.classList.add("is-online"); pill.classList.remove("is-offline", "is-checking"); }
-    } catch (error) {
-      status.textContent = error.name === "AbortError" ? "ESP32 TIMEOUT" : "ESP32 TIDAK MERESPONS";
-      status.title = `${error.message || error} · Periksa Wi-Fi N2 HOME dan alamat 192.168.4.1`;
-      if (pill) { pill.classList.remove("is-online", "is-checking"); pill.classList.add("is-offline"); }
-      console.error("N2 HOME LOCAL API diagnostic:", error);
-    } finally { clearTimeout(timeout); busy = false; }
-  };
-  check();
-  setInterval(check, 5000);
-  console.info("N2 HOME LOCAL API DIAGNOSTIC READY");
-})();
-</script>
+// The primary reliability monitor above is the sole /api/state poller.
+// A second 5-second poller duplicated every status request and added load
+// while Android Chrome was opening the dashboard.
+
 
 </body>
 </html>

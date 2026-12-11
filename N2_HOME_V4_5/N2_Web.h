@@ -70,6 +70,8 @@ String jsonEscape(const String &value) {
 
 void handleState() {
 
+  const unsigned long diagStart = millis();
+  Serial.println("[DIAG] API_STATE_BEGIN");
   String json = "{";
 
   json += "\"wifi\":";
@@ -166,6 +168,7 @@ void handleState() {
     "application/json",
     json
   );
+  Serial.printf("[DIAG] API_STATE_END duration=%lu ms\n", millis() - diagStart);
 }
 
 // ============================================================
@@ -548,11 +551,16 @@ void handleSaveAP() {
 
 void handleRoot() {
 
+  const unsigned long diagStart = millis();
+  Serial.printf("[DIAG] ROOT_BEGIN html_bytes=%u free_heap=%u\n",
+                (unsigned)strlen_P(INDEX_HTML), (unsigned)ESP.getFreeHeap());
   server.send_P(
     200,
     "text/html",
     INDEX_HTML
   );
+  Serial.printf("[DIAG] ROOT_END duration=%lu ms free_heap=%u\n",
+                millis() - diagStart, (unsigned)ESP.getFreeHeap());
 }
 
 // ============================================================

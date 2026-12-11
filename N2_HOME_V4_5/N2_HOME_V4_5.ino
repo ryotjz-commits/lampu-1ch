@@ -138,40 +138,43 @@ void setup() {
 // ============================================================
 
 void loop() {
+  static const char *diagStage = "LOOP_START";
+  static unsigned long diagStageSince = 0;
+  static unsigned long diagLastReport = 0;
+  const unsigned long loopNow = millis();
 
   // Feed only while the main loop is responsive.
   if (loopWatchdogEnabled) {
     esp_task_wdt_reset();
   }
 
-  // Finish/caches asynchronous scans even if the phone temporarily leaves AP.
+  diagStage = "WIFI_SCAN"; diagStageSince = millis();
   serviceWiFiScan();
 
   // Browser-only local dashboard (no captive DNS or automatic redirect).
+  diagStage = "HTTP_SERVER"; diagStageSince = millis();
   server.handleClient();
 
-  // Physical buttons
-
+  diagStage = "BUTTONS"; diagStageSince = millis();
   handleButtons();
 
-  // WiFi manager
-
+  diagStage = "WIFI_MANAGER"; diagStageSince = millis();
   handleWiFi();
 
-  // Blynk HTTPS API manager
-
+  diagStage = "BLYNK_MANAGER"; diagStageSince = millis();
   handleBlynk();
 
-  // Timers, daily schedules, and persistent usage statistics
+  diagStage = "AUTOMATION"; diagStageSince = millis();
   handleAutomation();
 
-  // Status serial monitoring
+  if ((unsigned long)(millis() - diagLastReport) >= 1000UL) {
+    diagLastReport = millis();
+    Serial.printf("[DIAG] LOOP_OK stage=%s stage_ms=%lu free_heap=%u\n",
+                  diagStage, millis() - diagStageSince, (unsigned)ESP.getFreeHeap());
+  }
 
-  if(millis()-lastStatusLog >= STATUS_INTERVAL) {
-
+  if ((unsigned long)(millis() - lastStatusLog) >= STATUS_INTERVAL) {
     lastStatusLog = millis();
-
-    // Keep loop responsive.
   }
 
   yield();
