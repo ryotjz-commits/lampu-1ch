@@ -1,5 +1,5 @@
 /*
-  N2 HOME V4.5.2 - HTTPS CLOUD EDITION
+  N2 HOME V4.5.4 - HTTPS CLOUD EDITION
   Refactor of the user-provided V4.3 source.
   Board: ESP32 DevKit V1
   Relay logic: ACTIVE LOW
@@ -79,12 +79,12 @@ void setup() {
   loadPersistentTimers();
 
   // ------------------------------------------
-  // AP + STA MODE
+  // WIFI MODE: AP-only unless router credentials exist
   // ------------------------------------------
 
-  WiFi.mode(WIFI_AP_STA);
-  // Favor predictable low-latency local control. Reconnect is handled by
-  // handleWiFi() with bounded backoff; disable the core's parallel retry loop.
+  WiFi.mode(wifiConfigured ? WIFI_AP_STA : WIFI_AP);
+  // Favor predictable low-latency local control. STA retries are managed
+  // manually and are paused while a phone is attached to the SoftAP.
   WiFi.setAutoReconnect(false);
   WiFi.setSleep(false);
   startTimeSync();
@@ -110,19 +110,19 @@ void setup() {
   // CONNECT WIFI
   // ------------------------------------------
 
-  if(wifiConfigured) {
-
-    connectWiFi();
-
+  if (wifiConfigured) {
+    // Do not start an immediate STA scan/association at boot. The AP gets
+    // priority; handleWiFi() starts STA only after the AP has been idle for
+    // its quiet window (and no phone is connected).
+    lastWiFiAttempt = millis();
+    Serial.println("[N2] ROUTER WIFI CONFIGURED - STA CONNECT DEFERRED FOR AP STABILITY");
   } else {
-
-    Serial.println("[N2] WIFI NOT CONFIGURED");
+    Serial.println("[N2] STANDALONE AP-ONLY MODE - ROUTER WIFI NOT CONFIGURED");
     Serial.println("[N2] USE AP TO CONFIGURE WIFI");
-
   }
 
   Serial.println("==================================");
-  Serial.println("       N2 HOME V4.5.2 READY");
+  Serial.println("       N2 HOME V4.5.5 READY");
   Serial.println("==================================");
 
   // Cloud HTTPS runs on a dedicated worker task so TLS/network waits do not

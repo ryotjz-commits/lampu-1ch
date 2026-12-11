@@ -329,6 +329,16 @@ void serviceWiFiScan() {
 }
 
 void handleScanStart() {
+  // A full 2.4 GHz scan makes the single ESP32 radio hop across channels.
+  // Refuse to scan while a phone is using the SoftAP dashboard, otherwise
+  // the browser may lose its local connection during the scan.
+  if (WiFi.softAPgetStationNum() > 0) {
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(409, "application/json",
+      "{\"ok\":false,\"message\":\"Pemindaian ditunda: putuskan HP dari N2-HOME terlebih dahulu agar koneksi lokal tidak terputus.\"}");
+    return;
+  }
+
   if (scanRunning) {
     server.sendHeader("Cache-Control", "no-store");
     server.send(409, "application/json", "{\"ok\":false,\"message\":\"Pemindaian sedang berjalan\"}");

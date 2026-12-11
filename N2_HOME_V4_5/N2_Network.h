@@ -40,14 +40,22 @@ void saveAPConfig(String ssid, String pass) {
 // ============================================================
 
 void startAccessPoint() {
-  // Keep both interfaces enabled. Starting/restarting STA must never
-  // switch the ESP32 to WIFI_STA-only mode.
-  WiFi.mode(WIFI_AP_STA);
+  // Prefer a true AP-only radio when no router credentials are configured.
+  // This avoids enabling an idle STA interface during standalone operation.
+  // AP+STA is enabled only when a router has actually been configured.
+  WiFi.mode(wifiConfigured ? WIFI_AP_STA : WIFI_AP);
 
   // Configure the N2 SoftAP on its fixed local subnet.
   WiFi.softAPConfig(apIP, apGateway, apSubnet);
 
-  bool started = WiFi.softAP(apSSID.c_str(), apPASS.c_str());
+  // Use a fixed channel while operating as a standalone AP. In AP+STA mode
+  // ESP32 shares one 2.4 GHz radio, so a connected router can still dictate
+  // the shared channel; reconnect attempts are therefore deferred while a
+  // phone is attached to the AP (see handleWiFi()).
+  static const uint8_t N2_AP_CHANNEL = 6;
+  static const uint8_t N2_AP_MAX_CLIENTS = 4;
+  bool started = WiFi.softAP(apSSID.c_str(), apPASS.c_str(),
+                             N2_AP_CHANNEL, 0, N2_AP_MAX_CLIENTS);
 
   if (started) {
     Serial.println("[N2] AP STARTED - AP + STA MODE");
@@ -141,10 +149,13 @@ void handleWiFi() {
   const unsigned long now = millis();
 
   // AP health check is deliberately infrequent; do not restart a healthy AP.
+  // Expected mode follows configuration: AP-only without router credentials,
+  // AP+STA only when a router is configured.
   if ((unsigned long)(now - lastAPCheck) >= 10000UL) {
     lastAPCheck = now;
-    if (WiFi.getMode() != WIFI_AP_STA || WiFi.softAPIP() != apIP) {
-      Serial.println("[N2] SOFTAP NOT READY - RESTORING AP+STA");
+    const wifi_mode_t expectedMode = wifiConfigured ? WIFI_AP_STA : WIFI_AP;
+    if (WiFi.getMode() != expectedMode || WiFi.softAPIP() != apIP) {
+      Serial.println("[N2] SOFTAP NOT READY - RESTORING CONFIGURED AP MODE");
       startAccessPoint();
     }
   }
@@ -177,6 +188,22 @@ void handleWiFi() {
 
   // Do not compete with the radio while the scanner is using it.
   if (scanRunning) return;
+
+  // ESP32 has one 2.4 GHz radio for AP and STA. Repeated STA association
+  // attempts can force channel scans and make connected AP clients appear
+  // to disconnect/reconnect. Local-control availability has priority: while
+  // any phone/controller is attached to N2-HOME, pause new STA attempts.
+  // An already-connected STA remains connected and cloud traffic continues.
+  static unsigned long lastAPClientSeen = 0;
+  if (WiFi.softAPgetStationNum() > 0) {
+    lastAPClientSeen = now;
+    return;
+  }
+  // Add a quiet window after the last phone disconnects. This prevents a
+  // brief Android Wi-Fi roam/reassociation gap from immediately triggering
+  // a router scan on the shared radio.
+  if (lastAPClientSeen == 0) lastAPClientSeen = now;
+  if ((unsigned long)(now - lastAPClientSeen) < 30000UL) return;
 
   if ((unsigned long)(now - lastWiFiAttempt) >= wifiRetryInterval) {
     Serial.printf("[N2] WIFI RETRY (next interval %lu ms)\n", wifiRetryInterval);
