@@ -4528,14 +4528,20 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 
-// N2 HOME V5: navigasi tab utama
-document.addEventListener("DOMContentLoaded", () => {
-  const tabs = Array.from(document.querySelectorAll(".main-tab[data-tab]"));
-  const panels = Array.from(document.querySelectorAll(".tab-panel"));
-  if (!tabs.length || !panels.length) return;
-
-  function activateTab(tab, updateHash = true) {
-    const targetId = tab.dataset.tab;
+// N2 HOME V5.2: resilient bottom navigation (no DOMContentLoaded dependency).
+(() => {
+  const tabs = [...document.querySelectorAll(".main-tab[data-tab]")];
+  const panels = [...document.querySelectorAll(".tab-panel")];
+  if (!tabs.length || !panels.length) {
+    console.error("N2 HOME NAV: tab/panel markup tidak ditemukan", {tabs: tabs.length, panels: panels.length});
+    return;
+  }
+  const activate = (tab, updateHash = true) => {
+    const target = tab.dataset.tab;
+    if (!panels.some(panel => panel.id === target)) {
+      console.error("N2 HOME NAV: panel tujuan tidak ditemukan:", target);
+      return;
+    }
     tabs.forEach(item => {
       const active = item === tab;
       item.classList.toggle("is-active", active);
@@ -4543,30 +4549,32 @@ document.addEventListener("DOMContentLoaded", () => {
       item.tabIndex = active ? 0 : -1;
     });
     panels.forEach(panel => {
-      const active = panel.id === targetId;
+      const active = panel.id === target;
       panel.hidden = !active;
       panel.classList.toggle("is-active", active);
     });
-    if (updateHash) history.replaceState(null, "", `#${targetId}`);
-  }
-
-  tabs.forEach((tab, index) => {
-    tab.addEventListener("click", () => activateTab(tab));
-    tab.addEventListener("keydown", event => {
-      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-      event.preventDefault();
-      const direction = event.key === "ArrowRight" ? 1 : -1;
-      const next = tabs[(index + direction + tabs.length) % tabs.length];
-      activateTab(next);
-      next.focus();
-    });
+    if (updateHash) {
+      try { history.replaceState(null, "", `#${target}`); } catch (_) {}
+    }
+  };
+  // Capture-phase delegation survives nested icons/spans and late DOM changes.
+  document.addEventListener("click", event => {
+    const tab = event.target instanceof Element ? event.target.closest(".main-tab[data-tab]") : null;
+    if (!tab || !tabs.includes(tab)) return;
+    event.preventDefault();
+    activate(tab);
+  }, true);
+  document.addEventListener("keydown", event => {
+    const tab = event.target instanceof Element ? event.target.closest(".main-tab[data-tab]") : null;
+    if (!tab || (event.key !== "ArrowRight" && event.key !== "ArrowLeft")) return;
+    const index = tabs.indexOf(tab);
+    const direction = event.key === "ArrowRight" ? 1 : -1;
+    const next = tabs[(index + direction + tabs.length) % tabs.length];
+    event.preventDefault(); activate(next); next.focus();
   });
-
-  // Selalu mulai dari Kontrol Saklar. Hash lama tidak boleh membuat
-  // dashboard terbuka di tab Monitoring/Otomasi setelah refresh.
-  const defaultTab = document.querySelector('.main-tab[data-tab="panelControl"]') || tabs[0];
-  activateTab(defaultTab, false);
-});
+  activate(document.querySelector('.main-tab[data-tab="panelControl"]') || tabs[0], false);
+  console.info("N2 HOME NAV V5.2 READY", tabs.map(tab => tab.dataset.tab));
+})();
 
 </script>
   <script>
@@ -4842,6 +4850,61 @@ document.addEventListener("DOMContentLoaded", () => {
 })();
 
 </script>
+
+<style>
+/* N2 HOME V5.2 — Android Chrome touch reliability */
+.main-tabs {
+  position: fixed !important;
+  z-index: 2147483000 !important;
+  pointer-events: auto !important;
+  isolation: isolate;
+  touch-action: manipulation;
+}
+.main-tabs .main-tab {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto !important;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+</style>
+<script>
+// Independent local-AP diagnostic: keeps connection feedback alive even if
+// another dashboard module throws during initialization.
+(() => {
+  const status = document.getElementById("connectionStatus");
+  const pill = status && status.closest(".demo-pill");
+  if (!status) return;
+  let busy = false;
+  const check = async () => {
+    if (busy || document.visibilityState === "hidden") return;
+    busy = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3500);
+    try {
+      const response = await fetch("/api/state", {
+        method: "GET", cache: "no-store", signal: controller.signal,
+        headers: { "Accept": "application/json" }
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (!Array.isArray(data.channels) || data.channels.length !== 4) throw new Error("JSON status ESP32 tidak sesuai");
+      status.textContent = "ESP32 LOKAL ONLINE";
+      status.title = `AP: ${data.apIP || "192.168.4.1"} · WiFi router: ${data.wifi ? "terhubung" : "belum terhubung"} · Blynk: ${data.blynk ? "online" : "offline"}`;
+      if (pill) { pill.classList.add("is-online"); pill.classList.remove("is-offline", "is-checking"); }
+    } catch (error) {
+      status.textContent = error.name === "AbortError" ? "ESP32 TIMEOUT" : "ESP32 TIDAK MERESPONS";
+      status.title = `${error.message || error} · Periksa Wi-Fi N2 HOME dan alamat 192.168.4.1`;
+      if (pill) { pill.classList.remove("is-online", "is-checking"); pill.classList.add("is-offline"); }
+      console.error("N2 HOME LOCAL API diagnostic:", error);
+    } finally { clearTimeout(timeout); busy = false; }
+  };
+  check();
+  setInterval(check, 5000);
+  console.info("N2 HOME LOCAL API DIAGNOSTIC READY");
+})();
+</script>
+
 </body>
 </html>
 
