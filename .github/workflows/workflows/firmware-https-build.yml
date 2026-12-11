@@ -1,1 +1,38 @@
+name: N2 HOME HTTPS Firmware Build
 
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compile-esp32:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.2.2
+
+      - name: Install ESP32 Arduino core
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.12
+
+      - name: Compile N2 HOME HTTPS firmware
+        run: |
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32 \
+            --warnings all \
+            --output-dir "$GITHUB_WORKSPACE/build" \
+            N2_HOME_V4_5
+
+      - name: Upload firmware build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: N2-HOME-HTTPS-ESP32-firmware
+          path: build/
+          if-no-files-found: error
